@@ -76,55 +76,130 @@ src/
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Project Setup Guide
+
+Choose one of the three setup tracks below to run the Task Management Platform.
 
 ### 📋 Prerequisites
-*   **Node.js**: `v24.x` or later (Tested with `v24.14.1`)
-*   **npm**: `v11.x` or later (Tested with `11.11.0`)
-*   **PostgreSQL**: An active instance or Docker container
-*   **Redis**: An active instance or Docker container
+Ensure you have the following installed based on your chosen track:
+- **Track 1 (Local)**: Node.js `v24.x`+, npm `v11.x`+, active instances of PostgreSQL, Redis, and RabbitMQ.
+- **Track 2 (Docker Compose)**: Docker Desktop, Docker Compose.
+- **Track 3 (Kubernetes)**: Docker, Minikube, `kubectl` CLI.
 
-### 1. Setup Environments
-Copy the template configuration file and populate your parameters:
+---
+
+### 💻 Track 1: Local Development (Bare Metal)
+
+#### 1. Setup Environment Configuration
+Copy the template environment file:
+```bash
+cp .env.example .env
+```
+Ensure your database, Redis, and RabbitMQ credentials in `.env` match your local instances.
+
+#### 2. Install Dependencies & Generate DB Clients
+```bash
+npm install
+npx prisma generate
+```
+
+#### 3. Run Database Migrations & Seed
+Apply migrations to create database schemas and populate the database with realistic dummy data:
+```bash
+npx prisma migrate dev --name init
+npx prisma db seed
+```
+
+#### 4. Run the Application
+```bash
+# Watch mode (Recommended for development)
+npm run start:dev
+
+# Standard run
+npm run start
+
+# Production build and run
+npm run build
+npm run start:prod
+```
+
+---
+
+### 🐳 Track 2: Containerized Development (Docker Compose)
+
+#### 1. Setup Environment Configuration
+Copy the template environment file:
 ```bash
 cp .env.example .env
 ```
 
-Review your `.env` settings:
-*   `DATABASE_URL`: Connection string pointing to your PostgreSQL instance.
-*   `REDIS_HOST` / `REDIS_PORT`: Coordinates of your Redis instance.
-*   `JWT_SECRET` / `JWT_REFRESH_SECRET`: Secure encryption keys.
-
-### 2. Install Dependencies
+#### 2. Spin Up Infrastructure Containers
+Start PostgreSQL (port `5433`), Redis (port `6379`), and RabbitMQ (ports `5672`/`15672`) in the background:
 ```bash
-npm install
+docker compose up -d
 ```
 
-### 3. Generate Database Client (Prisma)
-Compile the domain schema files into local type bindings using Prisma v6:
+#### 3. Run Migrations & Seed the Database
+Ensure your local environment can execute Prisma CLI to migrate the containerized PostgreSQL DB:
 ```bash
-npx prisma generate
+npx prisma migrate dev --name init
+npx prisma db seed
 ```
 
-*(Optional: In Phase 2, we will leverage active Docker configurations. If you have an active PostgreSQL running, apply standard database migrations using `npx prisma migrate dev`.)*
-
-### 4. Build the Project
-Verify that the codebase compiles under strict TypeScript guidelines:
+#### 4. Run Application Locally
+Start the application in watch mode:
 ```bash
-npm run build
-```
-
-### 5. Running the Application
-```bash
-# Development (Standard compilation)
-npm run start
-
-# Watch Mode (Automatic hot reloading)
 npm run start:dev
-
-# Production (Runs built JS files from /dist)
-npm run start:prod
 ```
+
+---
+
+### ☸️ Track 3: Kubernetes Local Deployment (Minikube)
+
+We provide Kubernetes manifests to run the application, Postgres, Redis, and RabbitMQ inside a local Kubernetes cluster.
+
+#### 1. Configure the Terminal to Minikube Daemon
+Instruct your terminal's Docker client to build images inside Minikube's Docker daemon:
+```bash
+eval $(minikube -p minikube docker-env)
+```
+
+#### 2. Build the Application Docker Image
+Build the production multi-stage Docker container locally:
+```bash
+docker build -t task-platform:latest .
+```
+
+#### 3. Enable the Ingress Controller Addon
+Allow Minikube to route external domain traffic into your services:
+```bash
+minikube addons enable ingress
+```
+
+#### 4. Apply Kubernetes Manifests
+Deploys ConfigMaps, Secrets, Services, Postgres (StatefulSet), Redis (Deployment), RabbitMQ (Deployment), and the NestJS application (including database auto-migrations and seeding):
+```bash
+kubectl apply -f k8s/
+```
+
+#### 5. Expose Domain via Hosts Configuration
+Get your Minikube cluster IP address:
+```bash
+minikube ip
+```
+Map the hostname in your host machine's `/etc/hosts` file (requires administrative privileges):
+```text
+<MINIKUBE_IP> task-platform.local
+```
+
+#### 6. Verify and Access
+Check that all pods are running successfully (including the migration initContainer):
+```bash
+kubectl get pods -w
+```
+Once all pods display `Running`, access the endpoints:
+*   **Swagger API Docs**: [http://task-platform.local/api/docs](http://task-platform.local/api/docs)
+*   **RabbitMQ Dashboard**: Port-forward using `kubectl port-forward svc/rabbitmq-service 15672:15672` and open [http://localhost:15672](http://localhost:15672) (User/Password: `guest`/`guest`).
 
 ---
 

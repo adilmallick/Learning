@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: task-platform-app-service
+  labels:
+    app: task-platform-app
+spec:
+  ports:
+    - port: 3000
+      targetPort: 3000
+  selector:
+    app: task-platform-app
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-platform-app
+  labels:
+    app: task-platform-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: task-platform-app
+  template:
+    metadata:
+      labels:
+        app: task-platform-app
+    spec:
+      initContainers:
+        - name: wait-and-migrate
+          image: task-platform:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              echo "⏳ Waiting for PostgreSQL service to be reachable..."
+              until nc -z -v -w3 postgres-service 5432; do
+                echo "⏳ Postgres is not reachable yet, sleeping 2 seconds..."
+                sleep 2
+              done
+              echo "⏳ Waiting for RabbitMQ service to be reachable..."
+              until nc -z -v -w3 rabbitmq-service 5672; do
+                echo "⏳ RabbitMQ is not reachable yet, sleeping 2 seconds..."
+                sleep 2
+              done
+              echo "🚀 Database & broker are up. Running Prisma migrations and seeding..."
+              npx prisma migrate deploy
+              npx prisma db seed
+          envFrom:
+            - configMapRef:
+                name: task-platform-config
+            - secretRef:
+                name: task-platform-secret
+      containers:
+        - name: app
+          image: task-platform:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: appport
+          envFrom:
+            - configMapRef:
+                name: task-platform-config
+            - secretRef:
+                name: task-platform-secret
+          livenessProbe:
+            httpGet:
+              path: /api/docs
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /api/docs
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
